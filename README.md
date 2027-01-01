@@ -25,6 +25,40 @@ Google's free endpoint is unofficial and starts answering HTTP 429 after fairly 
 
 After a Google 429 the mod leaves Google alone for 10 minutes and goes straight to DeepL, so a click isn't delayed by a request that would be refused. A line translated by DeepL is labelled, for example `[ru>en deepl]`. DeepL covers fewer languages than Google (about 30, including Russian, Ukrainian, Polish, Finnish and Spanish); for one it doesn't support you get a clear message. DeepL's free plan may use your text to improve its service, see their terms.
 
+
+## Version 0.5.0 (26.4.1 era, .hmod format) — IN PROGRESS
+
+The mod is being migrated from the 26.3-era `.hnmod` mixin bundle to the
+current `.hmod` native mod format, pinned to Horizon `nightly-2027-01-01-0632bb9`
+(Minecraft 26.4.1, commit `0632bb989214233e82dcd837950a521c15d97d02`).
+
+What changed in the tree:
+
+| 26.3 (.hnmod) | 26.4.1 (.hmod) |
+|---|---|
+| `horizon-mixin.toml` `[[module]]` | `horizon-mod.toml` `[[native.module]]` |
+| `horizon-mixin.toml` `[[injection]]` | `horizon-mod.toml` `[[native.mixin]]` |
+| `chat_received` (remote.rs) | `native_hooks/client_chat_received.rs::native_client_chat_received` (args folded into `ClientChatReceivedCall`) |
+| `native_commands` (usage strings) | `native_register_client_commands` (`Vec<mod_api::Command>`) |
+| `native_tick` | `client_tick_pre` |
+| `native_mods` row injection | not needed — the Mods screen lists .hmod mods itself |
+| `chat.rs` `handle_chat_input` | moved to `game/interface/chat.rs` (same signature) |
+| `native_command` | unchanged (verified) |
+
+Build on a machine with the matching Horizon install:
+
+```sh
+cargo horizon-mod check                                      # fetches .horizon/sdk/
+horizon-launcher native-build . --instance <NAME> --trust-native-code
+```
+
+Two helper adaptations are marked `TODO(26.4.1)` in `src/runtime.rs` and
+`src/mixins/received.rs`: the SDK's generated `ClientChatReceivedCall` and
+`mod_api::Command` field names are confirmed by the compiler on the first
+`cargo horizon-mod check`. The root-level `.hnmod` files (horizon-mixin.toml,
+the old helper .rs files' contents) are kept below as the 0.4.1 record for
+26.3 installs.
+
 ## Install
 
 1. Download `chat_translate-0.4.1.hnmod` from the [latest release](../../releases/latest).

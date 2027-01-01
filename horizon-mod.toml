@@ -1,0 +1,115 @@
+# Chat Translate for Horizon — native mod, .hmod format (26.4.1 era)
+#
+# Migrated from the 26.3-era horizon-mixin.toml bundle. The [t] button, /trans
+# and /chattr behaviour is unchanged; only the hook targets moved, because the
+# 26.4.1 build reorganised horizon-client's game module tree and folded the
+# hook arguments into `mod_api::__private::Call` structs.
+#
+# Pins match the local install: nightly-2027-01-01-0632bb9 (Minecraft 26.4.1).
+# After upgrading Horizon, re-pin with: cargo horizon-mod update --horizon BUILD
+
+id = "chat_translate"
+name = "Chat Translate"
+version = "0.5.0"
+api = "0.2"
+side = "client"
+description = "Click [t] on a chat line to translate it; /trans sends translated messages."
+
+[native]
+game = "26.4.1"
+horizon = "0632bb989214233e82dcd837950a521c15d97d02"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
+
+# ---------------------------------------------------------------------------
+# Support modules (was [[module]] in the old bundle format)
+# ---------------------------------------------------------------------------
+
+# `Chat::translate_insert`: a new message right under the one with a given
+# click command. Injected into the render crate's chat module.
+[[native.module]]
+id = "insert"
+file = "crates/horizon-client-render/src/chat.rs"
+name = "translate_insert"
+source = "src/chat_insert.rs"
+
+# State, the Google/DeepL requests, the commands, the [t] button.
+# Injected into the game crate's game.rs.
+[[native.module]]
+id = "runtime"
+file = "crates/horizon-client/src/game.rs"
+name = "chat_translate"
+source = "src/runtime.rs"
+
+# ---------------------------------------------------------------------------
+# Mixins (was [[injection]] in the old bundle format)
+# ---------------------------------------------------------------------------
+
+# Adds the [t] button at the end of every chat line as it is received.
+# 26.4.1: chat_received moved to native_hooks/client_chat_received.rs and its
+# arguments were folded into a ClientChatReceivedCall struct. The field names
+# inside `call` must be confirmed against the SDK's generated type on the
+# first `cargo horizon-mod check` — see src/mixins/received.rs.
+[[native.mixin]]
+id = "received"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::client_chat_received::Game<'_>::native_client_chat_received"
+helper = "src/mixins/received.rs"
+bindings = [
+  { name = "call", ty = "mod_api::__private::ClientChatReceivedCall<'_>", value = "call" },
+]
+
+# /chattr and /trans, before the server and Horizon's own commands see them.
+# The function still lives in native_hooks/base/client_and_screen_hooks.rs
+# with an unchanged signature in 26.4.1.
+[[native.mixin]]
+id = "command"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::client_and_screen_hooks::Game<'_>::native_command"
+helper = "src/mixins/command.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "command", ty = "&str", value = "command" },
+  { name = "ran", ty = "&mut bool", value = "&mut *ran" },
+]
+
+# So the chat box completes and colours the mod's commands. 26.4.1 renamed the
+# hook to native_register_client_commands and switched the list to
+# `mod_api::Command` values instead of plain usage strings.
+[[native.mixin]]
+id = "commands"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::client_and_screen_hooks::Game<'_>::native_register_client_commands"
+helper = "src/mixins/commands.rs"
+bindings = [
+  { name = "commands", ty = "&mut Vec<mod_api::Command>", value = "&mut *commands" },
+]
+
+# Finished translations reach the chat on the game thread, once a tick.
+# 26.4.1: the per-tick native hook split into client_tick_pre / client_tick_post.
+[[native.mixin]]
+id = "tick"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::client_tick_pre::Game<'_>::native_client_tick_pre"
+helper = "src/mixins/tick.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+# The chat box keeps typed commands in command_history.txt. `/chattr key <key>`
+# is run here and stopped before the line reaches the history.
+# 26.4.1: handle_chat_input moved from game/chat.rs to game/interface/chat.rs.
+[[native.mixin]]
+id = "history"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::interface::Game<'_>::handle_chat_input"
+helper = "src/mixins/history.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "message", ty = "&str", value = "message" },
+]
+
+# NOTE: the 26.3 bundle also injected `native_mods` to add a row in
+# Options > Mods. That is no longer needed on .hmod mods: the game's Mods
+# screen lists every .hmod automatically. runtime.rs's `listed()` is kept but
+# unused; delete it on the first cleanup pass.

@@ -6,9 +6,34 @@
 // English message and sends it as chat. The game thread never waits for the network: a thread
 // asks Google first and takes the state's lock only to hand the answer over, and the tick only
 // `try_lock`s.
+//
+// 26.4.1 ADAPTATION NOTES (keep next to the first `cargo horizon-mod check`):
+// 1. `commands_usages` bridges the new `Vec<mod_api::Command>` hook to the old
+//    usage-string list; adjust the `mod_api::Command { .. }` construction to
+//    the SDK's generated fields on first compile.
+// 2. `received` keeps its 26.3 `(overlay, line)` shape; the `received` mixin
+//    helper unpacks the new `ClientChatReceivedCall` for it — rename the
+//    unpacked fields there if the SDK's struct differs.
+// 3. `listed` is unused on .hmod mods (the Mods screen lists them itself) and
+//    can be deleted together with the `NativeMod` reference.
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+/// Bridge for the 26.4.1 `native_register_client_commands` hook: converts the
+/// SDK's `Command` list into the two usage strings this mod registers.
+pub fn commands_usages(commands: &mut Vec<mod_api::Command>) {
+    // TODO(26.4.1): replace the struct literal with the SDK's real fields
+    // (usage text, operator level, …) once `cargo horizon-mod check` names them.
+    commands.push(mod_api::Command {
+        usage: COMMAND,
+        ..Default::default()
+    });
+    commands.push(mod_api::Command {
+        usage: SEND_COMMAND,
+        ..Default::default()
+    });
+}
 
 use crate::game::Game;
 use horizon_client::text::{ClickEvent, Style, Text};
